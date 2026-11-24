@@ -59,6 +59,57 @@ curl -X POST "https://qrkywsxdujxlognlthts.supabase.co/rest/v1/rpc/api_version" 
   -d '{"p_api_token":"YOUR_TOKEN"}'
 ```
 
+## AI connector (MCP)
+
+The same token also serves an **MCP server** (Model Context Protocol, the
+open standard AI clients use for outside tools and data), so an assistant can
+work on the project directly. It is not tied to one vendor: Claude (claude.ai,
+Desktop, Claude Code), ChatGPT, Gemini CLI, Cursor, VS Code and most agent
+frameworks accept it as a custom connector / remote MCP server.
+
+```
+https://qrkywsxdujxlognlthts.supabase.co/functions/v1/mcp/<token>
+```
+
+- Transport: Streamable HTTP, stateless (every JSON-RPC message is a `POST`
+  answered with JSON; no SSE stream, no session). Authentication: none in the
+  client; the token is the last path segment. `?token=<token>` or
+  `Authorization: Bearer <token>` also work for clients that prefer them.
+- The Share dialog shows the ready-made URL as **AI connector URL** next to
+  the API token. The URL is as secret as the token; rotating the token
+  changes it.
+- Every tool goes through the functions below with the same token, so the
+  connector has exactly the token's limits. Writes are recorded with source
+  `api` and the `author` the assistant passes (default *AI connector*).
+- The server is `supabase/functions/mcp/` (bundled from `src/api/mcp.ts` by
+  `npm run build:api`, deployed with `verify_jwt` off because MCP clients
+  send no Supabase key).
+
+| Tool | Does | Calls |
+|------|------|-------|
+| `get_outline` | Plain-text outline: levels, fields, processors, types, layers, then each timeline's sections and items with ids (same text as the CLI's `outline`) | `api_read` |
+| `get_schema` | The schema JSON | `api_schema` |
+| `query_items` | Items matching a rule expression and/or ids, each with location, tags, description and every effective field value (defaults and derived values included), formatted by field name | `api_read` + the app's evaluator |
+| `list_sections` | Sections with level, range, field values and processor results; optional `timeline`, `level` | `api_read` + the app's evaluator |
+| `get_version` | Freshness check | `api_version` |
+| `set_field` | Set / unset a field on an item or section; the field may be named instead of given by id | `api_set_field` |
+| `set_tags` | Add / remove tags | `api_set_tags` |
+| `update_item` | Title, description, link | `api_update_item` |
+| `create_item` | New item by type, timeline and section name; `date` (YYYY-MM-DD) on calendar timelines; field values keyed by name | `api_create_item` |
+| `create_field` | New field, attached / filed / inside a composite | `api_create_field` |
+| `update_field` | Field settings | `api_update_field` |
+
+Examples:
+
+```bash
+claude mcp add --transport http timeline-planner "https://qrkywsxdujxlognlthts.supabase.co/functions/v1/mcp/YOUR_TOKEN"
+```
+
+```jsonc
+// Cursor (.cursor/mcp.json), VS Code and other mcpServers-style config files
+{ "mcpServers": { "timeline-planner": { "url": "https://qrkywsxdujxlognlthts.supabase.co/functions/v1/mcp/YOUR_TOKEN" } } }
+```
+
 C# sketch (editor-only):
 
 ```csharp
@@ -504,7 +555,8 @@ id in the tool's settings.
   added in `0008_timelines.sql`, folders, composites, derived fields,
   processor conditions and the field functions in
   `0009_fields_schema_api.sql`. `api-query` is
-  `supabase/functions/api-query/` (bundled from the app's sources by
+  `supabase/functions/api-query/` and the MCP connector is
+  `supabase/functions/mcp/` (both bundled from the app's sources by
   `npm run build:api`).
 - The same read side is available from the command line: the agent CLI
   (`npx tsx agent/timeline.ts query --where "…"`, or the `timeline-agent`

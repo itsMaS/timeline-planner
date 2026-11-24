@@ -102,6 +102,16 @@ Decisions were taken with the owner in a series of clickable rounds; the
 - Viewers get the same views and can filter locally, including rules and
   visibility, without touching the shared document.
 
+### AI connector (MCP)
+
+- A vendor-neutral MCP server (`supabase/functions/mcp`, logic in
+  `src/api/mcp.ts`) wraps the API for any AI client: outline, schema, rule
+  queries with effective field values, sections with processor results, and
+  the API's writes (fields, tags, item text, items, field definitions).
+- Auth is the API token in the connector URL, shown in the Share dialog as
+  *AI connector URL*. It reuses the `api_*` functions, so it can do exactly
+  what the token can.
+
 ## Decisions
 
 - Toggle badges show only while on (a green ring round the icon plus a ✓,
@@ -142,6 +152,11 @@ Decisions were taken with the owner in a series of clickable rounds; the
 - API and CLI keep full parity with the app every release. The API may create
   fields and change their settings (`api_create_field`, `api_update_field`);
   it still cannot delete, move, or change types, levels, layers or timelines.
+- The AI connector is MCP (open standard, works across Claude, ChatGPT,
+  Gemini CLI, Cursor, VS Code), not a vendor-specific plugin; the
+  `timeline-agent` Claude Code plugin stays for propose / apply / export.
+  Auth is the API token in the URL (chosen over OAuth: simplest, works in
+  every client; the URL is the secret).
 - Migration is additive: every new document key is optional and filled in by
   `normalizeProject`; `schemaVersion` stays 1.
 - Everything above shipped in one run as separate commits, one push after a

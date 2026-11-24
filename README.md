@@ -7,7 +7,9 @@ game-specific.
 
 The full design rationale lives in [DESIGN.md](DESIGN.md). External tools
 (a Unity editor plugin, scripts) talk to a shared timeline through the HTTP API
-described in [API.md](API.md).
+described in [API.md](API.md), and AI assistants (Claude, ChatGPT, Gemini CLI,
+Cursor, VS Code, …) through the MCP connector described there under
+*AI connector (MCP)*.
 
 ## Running it
 

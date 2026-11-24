@@ -5,6 +5,9 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 export const SUPABASE_URL = 'https://qrkywsxdujxlognlthts.supabase.co'
 export const SUPABASE_KEY = 'sb_publishable_kACkHPr69j5z8IQoMostxg_Ync3Z4If'
 
+/** The AI connector (MCP server, `supabase/functions/mcp`) URL for a project's API token. */
+export const mcpUrl = (apiToken: string) => `${SUPABASE_URL}/functions/v1/mcp/${encodeURIComponent(apiToken)}`
+
 let client: SupabaseClient | null = null
 
 export function supabase(): SupabaseClient {

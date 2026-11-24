@@ -94,13 +94,24 @@
   Private helpers are `revoke execute`d from `anon`/`authenticated`.
 - Rule evaluation and computed values need the app's TypeScript, so they live
   in the `api-query` Edge Function (`supabase/functions/api-query/src.ts`,
-  bundled into `index.ts` by `npm run build:api`, deployed with
-  `verify_jwt: false` because publishable keys are not JWTs). It calls
+  bundled into `index.ts` by `npm run build:api`, which also bundles the
+  `mcp` function; deployed with `verify_jwt: false` because publishable keys
+  are not JWTs). It calls
   `api_read` with the caller's token and evaluates through
   `src/api/compute.ts` (`prepare`, `queryItems`, `computeDoc`), which the
   agent CLI's `query` command shares. Rebuild and redeploy the bundle whenever
-  `expr.ts`, `scope.ts`, `fields.ts`, `processors.ts` or `normalize.ts`
-  change.
+  `expr.ts`, `scope.ts`, `fields.ts`, `processors.ts`, `normalize.ts` or
+  `src/api/*` change (both functions).
+- **AI connector (MCP)**: `src/api/mcp.ts` is a stateless Streamable-HTTP
+  MCP server (hand-rolled JSON-RPC, no SDK) served by the `mcp` Edge Function
+  (`supabase/functions/mcp/src.ts` → `index.ts`, deployed with
+  `verify_jwt: false`). The connector URL is
+  `…/functions/v1/mcp/<api token>` (`mcpUrl` in `src/sync/client.ts`, shown
+  in the Share dialog under the token). Every tool calls the `api_*` RPCs
+  with that token, so it can never exceed the API; reads reuse
+  `src/api/compute.ts` and `src/api/outline.ts` (shared with the CLI's
+  `outline`). A new `api_*` function or field kind should also reach the
+  connector's tools, `API.md` and `ApiHelp.tsx` (parity rule).
 - The live project has anonymous sign-ins off, so tabs poll (every 4 s) and
   `realtime.messages` has no partitions; the API broadcast is a no-op there
   and the version-checked autosave is what keeps API writes safe.

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Check, Cloud, CloudOff, Copy, HelpCircle, KeyRound, Link2, RefreshCw, Trash2, X } from 'lucide-react'
 import { useActiveProject, useActiveShare, useActiveSync, useActiveWhole, useStore, type SyncStatus } from '../model/store'
 import { timelineName } from '../model/timelines'
-import { getIdentity, setIdentity } from '../sync/client'
+import { getIdentity, mcpUrl, setIdentity } from '../sync/client'
 import { manageApiToken, refreshPresence, regenerateLink, shareLink, shareProject, stopSharing } from '../sync/share'
 
 const ROLE_LABEL: Record<string, string> = { edit: 'can edit', suggest: 'can suggest', view: 'viewing' }
@@ -186,7 +186,7 @@ export function ShareModal() {
             />
 
             {share.owner && share.editToken && (
-              share.apiToken ? (
+              share.apiToken ? (<>
                 <CopyField
                   label="API token" value={share.apiToken}
                   hint="for tools such as a Unity plugin"
@@ -201,10 +201,15 @@ export function ShareModal() {
                       run(async () => { await manageApiToken(proj.id, 'revoke') })
                   }}
                 />
-              ) : (
+                <CopyField
+                  label="AI connector URL" value={mcpUrl(share.apiToken)}
+                  hint="add as a custom connector (MCP) in Claude, ChatGPT, Cursor and other AI tools; rotating the token changes it"
+                  onHelp={() => setUI({ overlay: 'apihelp' })}
+                />
+              </>) : (
                 <div className="field">
                   <label>
-                    API token <span className="muted">— lets tools such as a Unity plugin read and update this project</span>
+                    API token <span className="muted">— lets tools such as a Unity plugin or an AI assistant read and update this project</span>
                     <button className="help-btn" title="How to use the API" onClick={() => setUI({ overlay: 'apihelp' })}><HelpCircle width={13} height={13} /></button>
                   </label>
                   <div className="row gap">

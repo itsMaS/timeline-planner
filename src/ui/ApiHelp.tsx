@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { ArrowLeft, Check, Copy, ExternalLink, X } from 'lucide-react'
 import { useActiveProject, useActiveShare, useStore } from '../model/store'
-import { SUPABASE_KEY, SUPABASE_URL } from '../sync/client'
+import { mcpUrl, SUPABASE_KEY, SUPABASE_URL } from '../sync/client'
 
 const DOC_URL = 'https://github.com/itsMaS/timeline-planner/blob/main/API.md'
 const TOKEN_PLACEHOLDER = 'YOUR_API_TOKEN'
@@ -142,6 +142,13 @@ export function ApiHelpModal() {
   const token = share?.apiToken ?? null
   const tok = token ?? TOKEN_PLACEHOLDER
   const rpcUrl = `${SUPABASE_URL}/rest/v1/rpc/`
+  const connector = mcpUrl(tok)
+  const claudeCode = `claude mcp add --transport http timeline-planner ${connector}`
+  const mcpJson = `{
+  "mcpServers": {
+    "timeline-planner": { "url": "${connector}" }
+  }
+}`
   const back = () => setUI({ overlay: share ? 'share' : null })
 
   const curl = `curl -X POST "${rpcUrl}api_version" \\
@@ -267,6 +274,32 @@ await Rpc("api_set_field", new {
               project’s version, shows up in the item’s history (source <code>api</code>, with the author you
               pass), and reaches open tabs within a few seconds. A tab that is behind can never overwrite an API
               change: its save is refused, it pulls the new document, replays its own pending edits and saves again.
+            </p>
+          </section>
+
+          <section>
+            <h3>AI connector (MCP)</h3>
+            <p>
+              The same token also powers an <strong>AI connector</strong>: an MCP server, the open standard that
+              Claude, ChatGPT, Gemini CLI, Cursor, VS Code and most AI tools use to plug in outside data. Add the URL
+              below as a custom connector (sometimes called a remote MCP server, transport “Streamable HTTP”, no
+              authentication) and the assistant can outline the project, find items with the rule language, read
+              field values and processor results, and make the same changes the API allows, recorded in history under
+              the author it names.
+            </p>
+            <table className="api-table kv">
+              <tbody>
+                <tr><td>Connector URL</td><td><code>{connector}</code><CopyBtn text={connector} /></td></tr>
+                <tr><td>Tools</td><td><code>get_outline</code>, <code>get_schema</code>, <code>query_items</code>, <code>list_sections</code>, <code>get_version</code> (read); <code>set_field</code>, <code>set_tags</code>, <code>update_item</code>, <code>create_item</code>, <code>create_field</code>, <code>update_field</code> (write)</td></tr>
+              </tbody>
+            </table>
+            <h4>Claude Code</h4>
+            <Code>{claudeCode}</Code>
+            <h4>Cursor, VS Code and other tools with an MCP config file</h4>
+            <Code>{mcpJson}</Code>
+            <p className="muted small">
+              The URL contains the token, so treat it like the token: anyone holding it can change this project.
+              Rotating the token in the Share dialog changes the URL and disconnects every assistant using the old one.
             </p>
           </section>
 
@@ -431,6 +464,7 @@ await Rpc("api_set_field", new {
               <li><code>api_read</code> returns everything, including inline images on projects that were never shared before. Prefer <code>api_schema</code> and <code>api_version</code> for frequent calls.</li>
               <li>Name lookups (<code>typeName</code>, <code>timelineName</code>, <code>sectionName</code>) are case-insensitive and must be unique; when two sections share a name the error lists their ids so you can pass <code>sectionId</code>, or name the timeline to search only there.</li>
               <li>Two edits to the very same entity within a couple of seconds, one from a tab and one from the API, resolve to whichever came last.</li>
+              <li>The AI connector calls these same functions, so it has exactly the token’s limits.</li>
               <li>The full reference with every value shape and error lives in <a href={DOC_URL} target="_blank" rel="noreferrer noopener">API.md</a>.</li>
             </ul>
           </section>
