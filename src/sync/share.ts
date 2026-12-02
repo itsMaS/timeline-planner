@@ -1,11 +1,11 @@
-import type { RealtimeChannel } from '@supabase/supabase-js'
-import { applyPatch, patchBytes, type Patch } from '../model/patch'
+import { diffProject, patchBytes, type Patch } from '../model/patch'
 import { normalizeProject, syncHooks, useStore, type Peer, type ShareInfo, type ShareRole } from '../model/store'
 import type { Project } from '../model/types'
 import { uid } from '../model/util'
-import { CLIENT_ID, ensureSession, getIdentity, rpc, supabase } from './client'
+import { API_KEY, API_URL, BACKEND, CLIENT_ID, ensureSession, getIdentity, IMAGE_BASE, rehostImages, rpc, supabase } from './client'
 import { flushHistory, onHistory } from './history'
 import { refreshProposals } from './proposals'
+import { openLive, type LiveChannel } from './realtime'
 
 /**
  * Realtime collaboration for shared tabs.
@@ -20,7 +20,6 @@ import { refreshProposals } from './proposals'
  *   works through the token-checked RPCs, refreshing by polling.
  */
 
-const TOPIC = (timelineId: string) => `timeline:${timelineId}`
 const SAVE_DEBOUNCE = 900
 const PULL_LIVE = 25_000
 const PULL_POLL = 4_000
@@ -30,7 +29,7 @@ const MAX_BROADCAST_BYTES = 200_000
 
 interface Session {
   projectId: string
-  channel: RealtimeChannel | null
+  channel: LiveChannel | null
   live: boolean
   stopped: boolean
   joinedOnce: boolean
@@ -94,7 +93,7 @@ export function stopSync(projectId: string) {
   s.stopped = true
   clearTimeout(s.saveTimer)
   clearTimeout(s.pullTimer)
-  if (s.channel) { void supabase().removeChannel(s.channel); s.channel = null }
+  if (s.channel) { s.channel.close(); s.channel = null }
   sessions.delete(projectId)
   setSync(projectId, null)
 }
@@ -128,12 +127,21 @@ async function pull(s: Session, initial = false): Promise<boolean> {
       const r = await rpc<OpenResult | null>('share_open', { p_token: token })
       if (s.stopped) return false
       if (!r) { handleGone(s); return false }
+      const replay = unsavedLocalEdits(s.projectId, share, r)
       store().setShare(s.projectId, {
         id: r.id, role: r.role, editToken: r.editToken, suggestToken: r.suggestToken, viewToken: r.viewToken, apiToken: r.apiToken ?? null, version: share.version,
         // Keep a locally known ownership (we created it) even if the auth session changed.
         owner: share.owner || r.owner,
       })
+      if (replay) {
+        // Edits made here that never reached the server (the tab was closed or
+        // offline before its save went through): keep them and save them now.
+        s.unsaved.push(replay)
+        s.notifyBig = true
+        setSync(s.projectId, { pending: true })
+      }
       store().replaceRemoteDoc(s.projectId, r.doc, r.version, s.unsaved)
+      if (replay) scheduleSave(s, 0)
     } else {
       const r = await rpc<PullResult>('share_pull', { p_token: token, p_version: share.version })
       if (s.stopped) return false
@@ -151,6 +159,22 @@ async function pull(s: Session, initial = false): Promise<boolean> {
   }
 }
 
+/**
+ * On (re)opening a shared tab: when the server is still at the version this
+ * tab last saved, anything that differs locally is an edit that never got
+ * saved (closed mid-debounce, offline, or the backend was being moved). Only
+ * editors replay; viewers and suggesters never write the document.
+ */
+function unsavedLocalEdits(projectId: string, share: ShareInfo, r: OpenResult): Patch | null {
+  if (r.role !== 'edit' || share.role !== 'edit' || r.version !== share.version) return null
+  const local = projectOf(projectId)
+  if (!local) return null
+  const base = normalizeProject(structuredClone(r.doc))
+  base.id = local.id
+  // The move to Cloudflare rewrote image URLs on the server; that alone is not an edit.
+  return diffProject(base, rehostImages(local))
+}
+
 function schedulePull(s: Session) {
   clearTimeout(s.pullTimer)
   if (s.stopped) return
@@ -162,49 +186,31 @@ function schedulePull(s: Session) {
 
 // ---------------------------------------------------------------- realtime channel
 
-interface PresenceMeta { name: string; color: string; role: ShareRole }
-
 function subscribe(s: Session) {
   const share = shareOf(s.projectId)
   if (!share) return
-  const ch = supabase().channel(TOPIC(share.id), {
-    config: { private: true, broadcast: { self: false, ack: false }, presence: { key: CLIENT_ID } },
-  })
-  s.channel = ch
-  ch.on('broadcast', { event: 'patch' }, ({ payload }) => {
-    const p = payload as { from: string; patch?: Patch; big?: boolean }
-    if (p.from === CLIENT_ID) return
-    if (p.patch) store().applyRemotePatch(s.projectId, p.patch)
-    if (p.big) void pull(s)
-  })
-  ch.on('presence', { event: 'sync' }, () => {
-    const state = ch.presenceState<PresenceMeta>()
-    const peers: Peer[] = Object.entries(state).map(([key, metas]) => ({
-      key, name: metas[0]?.name ?? 'Someone', color: metas[0]?.color ?? '#888', role: metas[0]?.role ?? 'view',
-      self: key === CLIENT_ID,
-    }))
-    setSync(s.projectId, { peers })
-  })
-  ch.subscribe(async (status, err) => {
-    if (s.stopped) return
-    if (status === 'SUBSCRIBED') {
-      s.live = true
-      setSync(s.projectId, { status: 'live' })
-      await trackPresence(s)
-      // A re-join after a drop: catch up on anything missed.
-      if (s.joinedOnce) void pull(s)
-      s.joinedOnce = true
+  s.channel = openLive(share.id, tokenOf(share), {
+    onPatch: p => {
+      if (s.stopped || p.from === CLIENT_ID) return
+      if (p.patch) store().applyRemotePatch(s.projectId, p.patch)
+      if (p.big) void pull(s)
+    },
+    onPresence: peers => { if (!s.stopped) setSync(s.projectId, { peers }) },
+    onStatus: async status => {
+      if (s.stopped) return
+      if (status === 'live') {
+        s.live = true
+        setSync(s.projectId, { status: 'live' })
+        await trackPresence(s)
+        // A re-join after a drop: catch up on anything missed.
+        if (s.joinedOnce) void pull(s)
+        s.joinedOnce = true
+      } else {
+        s.live = false
+        setSync(s.projectId, { status: 'polling' })
+      }
       schedulePull(s)
-    } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-      if (err) console.warn('[sync] channel', status, err.message)
-      s.live = false
-      setSync(s.projectId, { status: 'polling' })
-      schedulePull(s)
-    } else if (status === 'CLOSED') {
-      s.live = false
-      setSync(s.projectId, { status: 'polling' })
-      schedulePull(s)
-    }
+    },
   })
 }
 
@@ -212,7 +218,7 @@ async function trackPresence(s: Session) {
   const share = shareOf(s.projectId)
   if (!s.channel || !share || !s.live) return
   const me = getIdentity()
-  try { await s.channel.track({ name: me.name, color: me.color, role: share.role } satisfies PresenceMeta) } catch { /* ok */ }
+  await s.channel.track({ name: me.name, color: me.color, role: share.role })
 }
 
 /** Re-announce after the display name changes. */
@@ -230,7 +236,7 @@ function onLocalPatch(projectId: string, patch: Patch) {
   setSync(projectId, { pending: true })
   if (s.live && s.channel) {
     if (patchBytes(patch) <= MAX_BROADCAST_BYTES) {
-      void s.channel.send({ type: 'broadcast', event: 'patch', payload: { from: CLIENT_ID, patch } })
+      s.channel.send({ from: CLIENT_ID, patch })
     } else {
       s.notifyBig = true
     }
@@ -273,7 +279,7 @@ async function save(s: Session) {
     setSync(s.projectId, { pending: s.unsaved.length > 0, status: s.live ? 'live' : 'polling' })
     if (s.notifyBig && s.live && s.channel) {
       s.notifyBig = false
-      void s.channel.send({ type: 'broadcast', event: 'patch', payload: { from: CLIENT_ID, big: true } })
+      s.channel.send({ from: CLIENT_ID, big: true })
     }
   } catch (e) {
     console.warn('[sync] save failed', e)
@@ -290,11 +296,23 @@ const isDataUrl = (src: string) => src.startsWith('data:')
 
 /** Upload a data-URL image to the timeline's folder; returns its public URL. */
 export async function uploadImage(timelineId: string, dataUrl: string): Promise<string> {
-  const authed = await ensureSession()
-  if (!authed) throw new Error('No session for uploads')
   const blob = await (await fetch(dataUrl)).blob()
   const ext = ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg' } as Record<string, string>)[blob.type] ?? 'png'
   const path = `${timelineId}/${uid()}.${ext}`
+  if (BACKEND === 'cloudflare') {
+    // Same path shape as Supabase Storage; the share's edit token authorises the upload.
+    const editToken = Object.values(store().shares).find(x => x.id === timelineId)?.editToken
+    if (!editToken) throw new Error('Only editors can upload images')
+    const res = await fetch(`${API_URL}/storage/v1/object/timeline-images/${path}`, {
+      method: 'POST',
+      headers: { apikey: API_KEY, 'Content-Type': blob.type || 'image/png', 'x-timeline-token': editToken },
+      body: blob,
+    })
+    if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { message?: string } | null)?.message ?? `Upload failed (${res.status})`)
+    return `${IMAGE_BASE}${path}`
+  }
+  const authed = await ensureSession()
+  if (!authed) throw new Error('No session for uploads')
   const bucket = supabase().storage.from('timeline-images')
   const { error } = await bucket.upload(path, blob, { contentType: blob.type || 'image/png', upsert: false })
   if (error) throw new Error(error.message)

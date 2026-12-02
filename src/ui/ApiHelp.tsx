@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { ArrowLeft, Check, Copy, ExternalLink, X } from 'lucide-react'
 import { useActiveProject, useActiveShare, useStore } from '../model/store'
-import { mcpUrl, SUPABASE_KEY, SUPABASE_URL } from '../sync/client'
+import { API_KEY as SUPABASE_KEY, API_URL as SUPABASE_URL, mcpUrl } from '../sync/client'
 
 const DOC_URL = 'https://github.com/itsMaS/timeline-planner/blob/main/API.md'
 const TOKEN_PLACEHOLDER = 'YOUR_API_TOKEN'

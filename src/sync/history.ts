@@ -1,6 +1,6 @@
 import type { ProposalChange } from '../model/proposal'
 import { useStore } from '../model/store'
-import { getIdentity, rpc, SUPABASE_KEY, SUPABASE_URL } from './client'
+import { API_KEY, API_URL, getIdentity, rpc } from './client'
 
 /**
  * Change history: every change that reaches a shared document is recorded per
@@ -91,9 +91,9 @@ export function flushHistory(): void {
     const token = editTokenOf(batch.projectId)
     if (!token) continue
     try {
-      void fetch(`${SUPABASE_URL}/rest/v1/rpc/history_append`, {
+      void fetch(`${API_URL}/rest/v1/rpc/history_append`, {
         method: 'POST', keepalive: true,
-        headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' },
+        headers: { apikey: API_KEY, Authorization: `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ p_edit_token: token, p_author: getIdentity(), p_source: batch.source, p_entries: batch.entries }),
       })
     } catch { /* best effort */ }

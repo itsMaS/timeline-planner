@@ -30,7 +30,7 @@ const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05
 const DEFAULT_AUTHOR = 'AI connector'
 
 export interface McpEnv {
-  supabaseUrl: string
+  apiUrl: string
   /** The project's publishable key (public; access is decided by the API token). */
   apikey: string
   fetch?: typeof fetch
@@ -68,7 +68,7 @@ class ToolError extends Error {}
 async function rpc<T = Record<string, unknown>>(env: McpEnv, token: string, fn: string, args: Record<string, unknown> = {}): Promise<T> {
   if (!token) throw new ToolError('This connector URL carries no API token. In Timeline Planner open Share, create an API token and copy the "AI connector URL" next to it.')
   const f = env.fetch ?? fetch
-  const res = await f(`${env.supabaseUrl}/rest/v1/rpc/${fn}`, {
+  const res = await f(`${env.apiUrl}/rest/v1/rpc/${fn}`, {
     method: 'POST',
     headers: { apikey: env.apikey, Authorization: `Bearer ${env.apikey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ p_api_token: token, ...args }),

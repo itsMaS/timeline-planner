@@ -152,6 +152,12 @@ Decisions were taken with the owner in a series of clickable rounds; the
 - API and CLI keep full parity with the app every release. The API may create
   fields and change their settings (`api_create_field`, `api_update_field`);
   it still cannot delete, move, or change types, levels, layers or timelines.
+- The backend moves from Supabase to Cloudflare (the owner's personal
+  account): backend only, the app stays on GitHub Pages so browser storage,
+  open tabs and links are untouched; one Durable Object per project (live
+  WebSockets for everyone instead of 4 s polling); the Worker answers the
+  same paths, so API tools only change the base URL. Built and tested
+  locally; cutover runbook in `worker/README.md`.
 - The AI connector is MCP (open standard, works across Claude, ChatGPT,
   Gemini CLI, Cursor, VS Code), not a vendor-specific plugin; the
   `timeline-agent` Claude Code plugin stays for propose / apply / export.

@@ -46,7 +46,7 @@ import { itemMatchesFilters } from '../src/model/layout'
 import { repairTimelines } from '../src/model/timelines'
 import type { Project } from '../src/model/types'
 import { buildDocHTML } from '../src/ui/exportDoc'
-import { SUPABASE_KEY, SUPABASE_URL } from '../src/sync/client'
+import { API_KEY, API_URL } from '../src/sync/client'
 
 // ---------------------------------------------------------------- args
 
@@ -65,6 +65,9 @@ for (let i = 1; i < argv.length; i++) {
 const opt = (k: string): string | undefined => (typeof opts[k] === 'string' ? (opts[k] as string) : undefined)
 const flag = (k: string): boolean => opts[k] === true
 
+/** The backend the CLI talks to: the app's (Cloudflare Worker or Supabase), or $TIMELINE_API_URL. */
+const BACKEND_URL = (process.env.TIMELINE_API_URL || API_URL).replace(/\/+$/, '')
+
 function fail(msg: string, code = 1): never {
   console.error(`error: ${msg}`)
   process.exit(code)
@@ -82,9 +85,9 @@ const TOKEN = () => tokenFromLink(opt('link') ?? process.env.TIMELINE_LINK ?? pr
 // ---------------------------------------------------------------- rpc
 
 async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+  const res = await fetch(`${BACKEND_URL}/rest/v1/rpc/${fn}`, {
     method: 'POST',
-    headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' },
+    headers: { apikey: API_KEY, Authorization: `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(args),
   })
   const text = await res.text()

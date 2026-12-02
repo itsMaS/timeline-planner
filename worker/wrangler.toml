@@ -1,0 +1,28 @@
+# Timeline Planner backend (replaces the Supabase project). See worker/README.md.
+name = "timeline-planner"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# "1" during the move from Supabase: every API call answers 503, images still load.
+MAINTENANCE = "0"
+
+[[durable_objects.bindings]]
+name = "PROJECT"
+class_name = "ProjectDO"
+
+[[durable_objects.bindings]]
+name = "DIRECTORY"
+class_name = "Directory"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ProjectDO", "Directory"]
+
+[[r2_buckets]]
+binding = "IMAGES"
+bucket_name = "timeline-planner-images"
+
+[observability]
+enabled = true

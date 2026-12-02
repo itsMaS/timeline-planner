@@ -37,6 +37,32 @@
   with the owner and what comes next. Update it when a listed item ships or a
   decision changes.
 
+## Backend: Supabase → Cloudflare (cutover pending)
+
+- `worker/` is a Cloudflare Worker that replaces the Supabase project 1:1:
+  same paths (`/rest/v1/rpc/<fn>`, `/functions/v1/api-query`,
+  `/functions/v1/mcp/<token>`, `/storage/v1/object/…`), same JSON, same
+  tokens. A `Directory` Durable Object maps tokens to projects; each project
+  is a `ProjectDO` (SQLite: meta, chunked document, history, proposals) that
+  also runs the live channel (WebSockets at `/realtime/v1/<token>`, patches +
+  presence). `worker/src/apiOps.ts` is the TypeScript port of the `api_*`
+  SQL; keep the two in step until Supabase is retired. Images live in R2.
+  The owner deploys it to their **personal** Cloudflare account, never the
+  account connected to Claude; runbook in `worker/README.md`.
+- `src/sync/client.ts` picks the backend: `CLOUDFLARE_URL` (empty until the
+  cutover) or `VITE_BACKEND_URL` at build time selects the Worker, else
+  Supabase. Everything uses `API_URL` / `API_KEY` / `IMAGE_BASE`, `rpc()`
+  and `openLive()` (`src/sync/realtime.ts`, both transports) instead of
+  Supabase directly. On (re)open, `unsavedLocalEdits` in `share.ts` saves
+  local edits that never reached the server (same version, different doc).
+- Checks: `npm run typecheck:worker`, `npm run dev:worker`, and
+  `npm run smoke -- <backend url>` (every RPC, api-query, MCP, images, live
+  channel; creates and deletes a throwaway project). Never run the smoke test
+  or the migration against production without the owner's go-ahead.
+- `scripts/migrate-to-cloudflare.ts` copies projects, history, proposals and
+  images (rewriting image URLs) and can be re-run; `supabase/cutover/`
+  holds the freeze / unfreeze SQL for the switch (not migrations).
+
 ## Sharing / realtime (Supabase)
 
 - Backend: Supabase project "Timeline Planner" (`qrkywsxdujxlognlthts`). Schema

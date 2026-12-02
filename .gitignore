@@ -1,3 +1,8 @@
 node_modules/
 dist/
 *.tmp.mjs
+
+# Cloudflare Worker local state and secrets
+worker/.dev.vars
+worker/.wrangler/
+.wrangler/

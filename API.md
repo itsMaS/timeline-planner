@@ -11,8 +11,13 @@ A project holds one or more **timelines** (the subtabs of a project tab in the
 app). They share the schema; each has its own sections, items and settings.
 Items and sections carry `timelineId`.
 
-Everything is a Postgres function exposed through Supabase's REST layer
-(PostgREST), so any HTTP client works: `UnityWebRequest`, `HttpClient`, curl.
+Everything is a function behind one REST layer (Supabase's PostgREST
+today; a Cloudflare Worker that answers the same paths after the planned
+move, see `worker/README.md`), so any HTTP client works: `UnityWebRequest`,
+`HttpClient`, curl. When the backend moves, only the base URL
+(`https://qrkywsxdujxlognlthts.supabase.co` below) changes: paths,
+parameters, tokens and answers stay the same, and the app's API help always
+shows the current one.
 The one exception is `api-query` (rule evaluation and computed values), an
 Edge Function with its own URL and the same headers and error shape.
 

@@ -18,4 +18,4 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? 'https://qrkywsxdujxlognlth
 // The public publishable key the web app ships (src/sync/client.ts); access is decided by the API token.
 const PUBLISHABLE_KEY = 'sb_publishable_kACkHPr69j5z8IQoMostxg_Ync3Z4If'
 
-Deno.serve((req: Request) => handleMcp(req, { supabaseUrl: SUPABASE_URL, apikey: PUBLISHABLE_KEY }))
+Deno.serve((req: Request) => handleMcp(req, { apiUrl: SUPABASE_URL, apikey: PUBLISHABLE_KEY }))

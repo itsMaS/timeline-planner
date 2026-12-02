@@ -5,7 +5,9 @@ films, courses, project plans. Built for planning a linear game (every story
 beat, death opportunity and mechanic on one line), but nothing in it is
 game-specific.
 
-The full design rationale lives in [DESIGN.md](DESIGN.md). External tools
+The full design rationale lives in [DESIGN.md](DESIGN.md). The backend is a
+Supabase project, moving to a Cloudflare Worker (`worker/`, see its README).
+External tools
 (a Unity editor plugin, scripts) talk to a shared timeline through the HTTP API
 described in [API.md](API.md), and AI assistants (Claude, ChatGPT, Gemini CLI,
 Cursor, VS Code, …) through the MCP connector described there under

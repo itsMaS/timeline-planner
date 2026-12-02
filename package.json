@@ -10,7 +10,11 @@
     "build:api": "npm run build:api-query && npm run build:mcp",
     "build:api-query": "esbuild supabase/functions/api-query/src.ts --bundle --platform=neutral --format=esm --target=es2022 --minify --define:process.env.NODE_ENV='\"production\"' --outfile=supabase/functions/api-query/index.ts --log-level=warning",
     "build:mcp": "esbuild supabase/functions/mcp/src.ts --bundle --platform=neutral --format=esm --target=es2022 --minify --define:process.env.NODE_ENV='\"production\"' --outfile=supabase/functions/mcp/index.ts --log-level=warning",
-    "build:skill": "esbuild agent/timeline.ts --bundle --platform=node --target=node20 --format=cjs --jsx=automatic --define:process.env.NODE_ENV='\"production\"' --external:playwright-core --outfile=plugins/timeline-agent/skills/timeline-agent/scripts/timeline.cjs --log-level=warning"
+    "build:skill": "esbuild agent/timeline.ts --bundle --platform=node --target=node20 --format=cjs --jsx=automatic --define:process.env.NODE_ENV='\"production\"' --define:import.meta.env={} --external:playwright-core --outfile=plugins/timeline-agent/skills/timeline-agent/scripts/timeline.cjs --log-level=warning",
+    "dev:worker": "wrangler dev --config worker/wrangler.toml",
+    "deploy:worker": "wrangler deploy --config worker/wrangler.toml",
+    "typecheck:worker": "tsc --noEmit -p worker",
+    "smoke": "tsx scripts/backend-smoke.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.114.0",
@@ -20,6 +24,7 @@
     "zustand": "^5.0.3"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261201.1",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
@@ -27,6 +32,7 @@
     "tsx": "^4.23.13",
     "typescript": "^5.6.3",
     "vite": "^6.0.7",
-    "vite-plugin-singlefile": "^2.1.0"
+    "vite-plugin-singlefile": "^2.1.0",
+    "wrangler": "^4.170.0"
   }
 }
